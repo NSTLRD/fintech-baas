@@ -1,0 +1,82 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+    
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        generate_statistics: false
+        
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      protocol-header: x-forwarded-proto
+      remote-ip-header: x-forwarded-for
+
+logging:
+  level:
+    com.starenterprisesolutions.fintechplatform: INFO
+    org.springframework.security: WARN
+    org.springframework.web: WARN
+    org.hibernate: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%logger{36}] - %msg%n"
+  file:
+    name: /var/log/fintech-platform.log
+    max-size: 100MB
+    max-history: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# External Services - Production
+tatum:
+  api-key: ${TATUM_API_KEY}
+  base-url: ${TATUM_BASE_URL:https://api-eu1.tatum.io}
+  testnet: false
+
+alpaca:
+  api-key: ${ALPACA_API_KEY}
+  api-secret: ${ALPACA_API_SECRET}
+  base-url: ${ALPACA_BASE_URL:https://api.alpaca.markets}
+  paper: false
+
+felix-pago:
+  api-key: ${FELIX_PAGO_API_KEY}
+  base-url: ${FELIX_PAGO_BASE_URL:https://api.felixpago.com}
+  webhook-secret: ${FELIX_PAGO_WEBHOOK_SECRET}

@@ -1,0 +1,2700 @@
+{
+"openapi": "3.1.0",
+"info": {
+"title": "Felix Integrations API",
+"version": "2.0.0",
+"description": "# Introduction\n\nWelcome to Félix's Remittance Requests Management System. Our platform is designed to streamline and simplify managing remittance requests, ensuring efficient and secure transfers for both senders and recipients.\n\n## Our Solution\n\nThe Félix API offers a comprehensive solution to manage remittance requests effectively. Our platform empowers you to:\n\n- Create Remittance Requests: Easily initiate remittance requests on behalf of the intended receivers.\n- Monitor Remittance Requests: Keep track of the status and progress of remittance requests in real-time from its creation up to its ramp-off in the receiving country.\n\n## Key Features\n\n- Security: Ensure the security and privacy of financial data with robust encryption.\n- Compliance: Stay compliant with international regulations and anti-money laundering (AML) requirements.\n- Scalability: Adapt to changing business needs and scale your remittance operations easily.\n- Integration: Seamlessly integrate our platform with your existing systems through our API.\n\n## Transaction Status Flow\n\nThe status of a remittance request changes as it progresses through the system. The status flow is as follows:\n\n- **CREATED**: The remittance request is created and waiting for sender start the process.\n- **STARTED**: The sender has initiated the remittance process.\n- **CONFIRMED**: The remittance was paid and confirmed by the sender.\n- **IN_PROGRESS**: The remittance request is in progress.\n- **COMPLETED**: The remittance request has been successfully completed.\n- **FAILED**: The remittance request has failed, this can change if an operator manually resolves the issue.\n- **CANCELLED**: The remittance request has been cancelled.\n- **REFUNDED**: The remittance request has been refunded.\n\n<img src=\"https://api.redocly.com/registry/assets/felixpago/Felix-Integrations-API/v2/transaction_flow.png?branch=docs%2Fredocly-updates\" alt=\"Remittance Request Status Flow\">\n\n## Callback (Update Notifications)\n\nThis callback notification system is designed to optimize efficiency and reliability in the communication of transaction status updates. A key part of this strategy involves the use of \"Notification Deltas,\" which are compact representations of changes in transaction status that have not yet been successfully communicated to the intended recipient.\n\nAdvantages of our structured approach include:\n\n- Reduced Network Load: By aggregating changes into deltas, we significantly decrease the number of requests made across the network.\n- Intelligent Retry Mechanism: We employ an exponential backoff policy for notification retries in case of failure. The waiting time starts at 60 second and doubles with each subsequent retry, max 10 retries.\n- Focused Data Persistence: We currently cache only the deltas of unsent notifications, which significantly reduces the demand on our database resources.\n- Streamlined Notification Process: Packaging failed notifications into deltas allows for efficient reconciliation and re-notification.\n- Operational Flexibility: Our architecture provides the flexibility to adapt our notification strategy as our needs evolve.\nWe have introduced new entities such as TransactionResponse, NotificationDelta, Notification, and NotificationsContainer to support this enhanced system. Examples of the payload we send to your callback illustrate both the \"happy path\" and more complex paths involving multiple transactions and notifications with multiple deltas.\n\n**Note: To further enhance flexibility and efficiency in handling transaction updates, we have designed our system with optional callback functionality. Clients have the opportunity to proactively query transactions with specific statuses, allowing them to retrieve the most up-to-date information.**\n\nTo ensure seamless integration and maintain consistency, we strongly recommend that clients use the field names as defined in our documentation. This practice is designed to standardize data handling and allow for greater flexibility on the part of our clients.\n\n```yaml\n TransactionResponse:\n      type: object\n      properties:\n        id:\n          type: string\n        amount:\n          type: string\n          default: \"0.0\"\n        currency:\n          type: string\n        status:\n          type: string\n        external_transaction_id:\n          type: string\n        provider_id:\n          type: string\n        account_identifier_type:\n          $ref: '#/ProviderAccountIdentifierType'\n        bank_code:\n          type: string\n          nullable: true\n        account_identifier_number:\n          type: string\n        account_type:\n          $ref: '#/ProviderAccountType'\n          nullable: true\n        beneficiary_identifier:\n          type: string\n          nullable: true\n        beneficiary_identifier_type:\n          type: string\n          nullable: true\n        sender_id:\n          type: string\n          nullable: true\n        beneficiary_name:\n          type: string\n        beneficiary_middle_name:\n          type: string\n          nullable: true\n        beneficiary_lastname:\n          type: string\n        beneficiary_second_lastname:\n          type: string\n          nullable: true\n        country:\n          type: string\n        city:\n          type: string\n          nullable: true\n        state:\n          type: string\n          nullable: true\n        created_at:\n          type: string\n          format: date-time\n        updated_at:\n          type: string\n          format: date-time\n          nullable: true\n        metafields:\n          type: object\n          additionalProperties: true\n          nullable: true\n        url:\n          type: string\n          format: uri\n\n    NotificationDelta:\n      type: object\n      properties:\n        old_status:\n          $ref: '#/TransactionStatusEnum'\n        new_status:\n          $ref: '#/TransactionStatusEnum'\n        updated_at:\n          type: string\n          format: date-time\n          nullable: true\n        changed_fields:\n          type: array\n          description: \"List of changed fields with their previous and new values\"\n          items:\n            type: object\n            properties:\n              field:\n                type: string\n                description: \"Name of the changed field\"\n              previous_value:\n                type: string\n                description: \"Previous value of the field\"\n              new_value:\n                type: string\n                description: \"New value of the field\"\n          default: []\n\n    Notification:\n      type: object\n      properties:\n        transaction:\n          $ref: '#/TransactionResponse'\n        deltas:\n          type: array\n          items:\n            $ref: '#/NotificationDelta'\n\n    NotificationsContainer:\n      type: object\n      properties:\n        provider_id:\n          type: string\n        callback_url:\n          type: string\n        notifications:\n          type: array\n          items:\n            $ref: '#/Notification'\n```\n\nIf you have a callback registered, we will send you a POST request with a JSON payload with NotificationContainer as the body. The payload will contain the provider_id, callback_url, and notifications array. The notifications array will contain the transaction object and an array of deltas.\n\n**Each notification is associated with a just one transaction, and each notification can have multiple deltas.**\n\nExample of payload **simple path** (just one transaction and one notification with two deltas):\n\n```json\n{\n    \"provider_id\": \"123456\",\n    \"callback_url\": \"https://your-callback-url.com\",\n    \"notifications\": [\n        {\n            \"transaction\": {\n                \"id\": \"123456\",\n                \"external_transaction_id\": \"external_12345\",\n                \"provider_id\": \"123456\",\n                \"sender_id\": \"123456\",\n                \"beneficiary_name\": \"John\",\n                \"beneficiary_middle_name\": \"Doe\",\n                \"beneficiary_lastname\": \"Smith\",\n                \"beneficiary_second_lastname\": \"Johnson\",\n                \"account_identifier_type\": \"bank_account\",\n                \"account_identifier_number\": \"1234567890\",\n                \"account_type\": \"S\",\n                \"bank_code\": \"123\",\n                \"city\": \"New York\",\n                \"state\": \"NY\",\n                \"amount\": \"100.0\",\n                \"currency\": \"USD\",\n                \"status\": \"COMPLETED\",\n                \"created_at\": \"2021-10-01T12:00:00Z\",\n                \"updated_at\": \"2021-10-01T12:00:00Z\",\n                \"metafields\": {\n                    \"key1\": \"value1\",\n                    \"key2\": \"value2\"\n                }\n            },\n            \"deltas\": [\n                {\n                    \"old_status\": \"CONFIRMED\",\n                    \"new_status\": \"IN_PROCESS\",\n                    \"updated_at\": \"2021-10-01T12:00:00Z\",\n                    \"changed_fields\": [\n                      {\n                        \"field\": \"sender_id\",\n                        \"previous_value\": \"some_old_value\",\n                        \"new_value\": \"some_new_value\",\n                      }\n                    ]\n                }\n            ]\n        }\n    ]\n}\n```\n\nExample of payload **complex path** (multiple transactions and notifications with multiple deltas):\n\n```json\n{\n    \"provider_id\": \"5678\",\n    \"callback_url\": \"https://example.com/callback\",\n    \"notifications\": [\n        {\n            \"transaction\": {\n                \"id\": \"123456\",\n                \"external_transaction_id\": \"external_12345\",\n                \"provider_id\": \"123456\",\n                \"sender_id\": \"123456\",\n                \"beneficiary_name\": \"John\",\n                \"beneficiary_middle_name\": \"Doe\",\n                \"beneficiary_lastname\": \"Smith\",\n                \"beneficiary_second_lastname\": \"Johnson\",\n                \"account_identifier_type\": \"bank_account\",\n                \"account_identifier_number\": \"1234567890\",\n                \"account_type\": \"S\",\n                \"bank_code\": \"123\",\n                \"city\": \"New York\",\n                \"state\": \"NY\",\n                \"amount\": \"100.0\",\n                \"currency\": \"USD\",\n                \"status\": \"COMPLETED\",\n                \"created_at\": \"2021-10-01T12:00:00Z\",\n                \"updated_at\": \"2021-10-01T12:00:00Z\",\n                \"metafields\": {\n                    \"key1\": \"value1\",\n                    \"key2\": \"value2\"\n                }\n            },\n            \"deltas\": [\n                {\n                    \"old_status\": \"CONFIRMED\",\n                    \"new_status\": \"IN_PROGRESS\",\n                    \"updated_at\": \"2024-01-02T00:05:00\",\n                    \"changed_fields\": [\n                      {\n                        \"field\": \"sender_id\",\n                        \"previous_value\": \"some_old_value\",\n                        \"new_value\": \"some_new_value\",\n                      }\n                    ]\n                }\n            ]\n        },\n        {\n            \"transaction\": {\n                \"id\": \"123456\",\n                \"external_transaction_id\": \"external_12345\",\n                \"provider_id\": \"123456\",\n                \"sender_id\": \"123456\",\n                \"beneficiary_name\": \"John\",\n                \"beneficiary_middle_name\": \"Doe\",\n                \"beneficiary_lastname\": \"Smith\",\n                \"beneficiary_second_lastname\": \"Johnson\",\n                \"account_identifier_type\": \"bank_account\",\n                \"account_identifier_number\": \"1234567890\",\n                \"account_type\": \"S\",\n                \"bank_code\": \"123\",\n                \"city\": \"New York\",\n                \"state\": \"NY\",\n                \"amount\": \"100.0\",\n                \"currency\": \"USD\",\n                \"status\": \"COMPLETED\",\n                \"created_at\": \"2021-10-01T12:00:00Z\",\n                \"updated_at\": \"2021-10-01T12:00:00Z\",\n                \"metafields\": {\n                    \"key1\": \"value1\",\n                    \"key2\": \"value2\"\n                }\n            },\n            \"deltas\": [\n                {\n                    \"old_status\": \"IN_PROGRESS\",\n                    \"new_status\": \"FAILED\",\n                    \"updated_at\": \"2024-01-02T00:07:00\",\n                    \"changed_fields\": [\n                      {\n                        \"field\": \"sender_id\",\n                        \"previous_value\": \"some_old_value\",\n                        \"new_value\": \"some_new_value\",\n                      }\n                    ]\n                }\n            ]\n        },\n        {\n            \"transaction\": {\n                \"id\": \"123456\",\n                \"external_transaction_id\": \"external_12345\",\n                \"provider_id\": \"123456\",\n                \"sender_id\": \"123456\",\n                \"beneficiary_name\": \"John\",\n                \"beneficiary_middle_name\": \"Doe\",\n                \"beneficiary_lastname\": \"Smith\",\n                \"beneficiary_second_lastname\": \"Johnson\",\n                \"account_identifier_type\": \"bank_account\",\n                \"account_identifier_number\": \"1234567890\",\n                \"account_type\": \"S\",\n                \"bank_code\": \"123\",\n                \"city\": \"New York\",\n                \"state\": \"NY\",\n                \"amount\": \"100.0\",\n                \"currency\": \"USD\",\n                \"status\": \"COMPLETED\",\n                \"created_at\": \"2021-10-01T12:00:00Z\",\n                \"updated_at\": \"2021-10-01T12:00:00Z\",\n                \"metafields\": {\n                    \"key1\": \"value1\",\n                    \"key2\": \"value2\"\n                }\n            },\n            \"deltas\": [\n                {\n                    \"old_status\": \"CREATED\",\n                    \"new_status\": \"STARTED\",\n                    \"updated_at\": \"2024-01-02T00:09:00\",\n                    \"changed_fields\": [\n                      {\n                        \"field\": \"sender_id\",\n                        \"previous_value\": \"some_old_value\",\n                        \"new_value\": \"some_new_value\",\n                      }\n                    ]\n                },\n                {\n                    \"old_status\": \"STARTED\",\n                    \"new_status\": \"IN_PROGRESS\",\n                    \"updated_at\": \"2024-01-02T00:10:00\",\n                    \"changed_fields\": []\n                }\n            ]\n        }\n    ]\n}\n```\n\n## FAQ\n\n### Can I initiate a transaction without specifying an amount?\n\nAbsolutely! If you initiate a transaction without providing an amount or if the amount is set to zero, we will prompt the sender to specify the amount at the beginning of the process.\n\n\n\n# Getting Started\n\nTo get started, you will need to create an account with Félix. Once you have an account, you will be able to get an jwt token to access our API.\n"
+},
+"servers": [
+{
+"url": "https://felix-integrations-api-gateway-3omyl28s.ue.gateway.dev",
+"description": "Sandbox API"
+},
+{
+"url": "https://prod.felixapi.com",
+"description": "Production API"
+}
+],
+"paths": {
+"/api/v1/providers/me": {
+"get": {
+"tags": [
+"Provider"
+],
+"summary": "Get Provider Me",
+"operationId": "get_provider_me_api_v1_providers_me_get",
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ProviderResponse"
+}
+}
+}
+},
+"400": {
+"description": "Bad Request",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+}
+}
+},
+"/api/v1/providers/callback": {
+"post": {
+"tags": [
+"Provider"
+],
+"summary": "Register Provider Callback",
+"operationId": "register_provider_callback_api_v1_providers_callback_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/RegisterCallbackRequest"
+}
+}
+},
+"required": true
+},
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {}
+}
+}
+},
+"400": {
+"description": "Bad Request",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+}
+}
+},
+"/api/v1/transactions/{transaction_id}": {
+"get": {
+"tags": [
+"Transactions"
+],
+"summary": "Get Transaction",
+"operationId": "get_transaction_api_v1_transactions__transaction_id__get",
+"deprecated": true,
+"parameters": [
+{
+"name": "transaction_id",
+"in": "path",
+"required": true,
+"schema": {
+"type": "string",
+"title": "Transaction Id"
+}
+}
+],
+"responses": {
+"200": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+}
+}
+},
+"/api/v1/transactions": {
+"post": {
+"tags": [
+"Transactions"
+],
+"summary": "Create a new transaction (V1)",
+"description": "Creates a new transaction with the provided details. This is the V1 endpoint which is deprecated. Please use the V2 endpoint instead.",
+"operationId": "create_transaction_api_v1_transactions_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Request",
+"$ref": "#/components/schemas/app__external__transaction__requests__create_transaction_request__CreateTransactionRequest"
+},
+"examples": {
+"v1_request": {
+"summary": "V1 Create Transaction Request",
+"value": {
+"amount": 1500.75,
+"currency": "MXN",
+"name": "Juan",
+"middle_name": "Carlos",
+"lastname": "Gonzalez",
+"second_lastname": "Rodriguez",
+"city": "Mexico City",
+"state": "CDMX",
+"clabe": 14027000005555558
+}
+}
+}
+}
+}
+},
+"responses": {
+"201": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"description": "Invalid request data",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+},
+"deprecated": true,
+"parameters": []
+}
+},
+"/api/v1/transactions/search": {
+"get": {
+"tags": [
+"Transactions"
+],
+"summary": "Search Transaction By Reference",
+"description": "Search for a transaction by reference (external_transaction_id)",
+"operationId": "search_transaction_by_reference_api_v1_transactions_search_get",
+"parameters": [
+{
+"name": "reference",
+"in": "query",
+"required": true,
+"schema": {
+"type": "string",
+"title": "Reference"
+}
+}
+],
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/app__external__transaction__responses__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+}
+},
+"post": {
+"tags": [
+"Transactions"
+],
+"summary": "Search Transactions",
+"operationId": "search_transactions_api_v1_transactions_search_post",
+"deprecated": true,
+"requestBody": {
+"required": true,
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/SearchTransactionRequest"
+}
+}
+}
+},
+"responses": {
+"200": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+},
+"parameters": []
+}
+},
+"/api/v1/signup": {
+"post": {
+"tags": [
+"Auth"
+],
+"summary": "Sign Up",
+"operationId": "sign_up_api_v1_signup_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthSignUpRequest"
+}
+}
+},
+"required": true
+},
+"responses": {
+"201": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthResponse"
+}
+}
+}
+},
+"400": {
+"description": "Bad Request",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+}
+}
+},
+"/api/v1/signin": {
+"post": {
+"tags": [
+"Auth"
+],
+"summary": "Sign In",
+"operationId": "sign_in_api_v1_signin_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthSignInRequest"
+}
+}
+},
+"required": true
+},
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthResponse"
+}
+}
+}
+},
+"400": {
+"description": "Bad Request",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+}
+}
+},
+"/api/v1/refresh": {
+"post": {
+"tags": [
+"Auth"
+],
+"summary": "Refresh",
+"description": "Refresh the authentication token for a user. Requires a valid Authorization header. Returns a new token that can be used for subsequent API calls.",
+"operationId": "refresh_api_v1_refresh_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthRefreshRequest"
+}
+}
+},
+"required": true
+},
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/AuthRefreshResponse"
+}
+}
+}
+},
+"400": {
+"description": "Bad Request",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+}
+}
+},
+"/api/v2/transactions/{transaction_id}": {
+"get": {
+"tags": [
+"Transactions"
+],
+"summary": "Get Transaction",
+"operationId": "get_transaction_api_v2_transactions__transaction_id__get",
+"parameters": [
+{
+"name": "transaction_id",
+"in": "path",
+"required": true,
+"schema": {
+"type": "string",
+"title": "Transaction Id"
+}
+}
+],
+"responses": {
+"200": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__v2__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+}
+}
+},
+"/api/v2/transactions": {
+"post": {
+"tags": [
+"Transactions"
+],
+"summary": "Create a new transaction",
+"description": "Creates a new transaction with the provided details.",
+"operationId": "create_transaction_api_v2_transactions_post",
+"requestBody": {
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Request",
+"$ref": "#/components/schemas/app__external__transaction__requests__v2__create_transaction_request__CreateTransactionRequest"
+},
+"examples": {
+"v2_request": {
+"summary": "V2 Create Transaction Request",
+"value": {
+"amount": 2500.5,
+"currency": "MXN",
+"external_transaction_id": "ext_tx_123456789",
+"account_identifier_type": "clabe",
+"bank_code": "032",
+"account_identifier_number": 14027000005555558,
+"account_type": "C",
+"beneficiary_identifier": "RFC123456ABC",
+"beneficiary_identifier_type": "RFC",
+"beneficiary_name": "Maria",
+"beneficiary_middle_name": "Elena",
+"beneficiary_lastname": "Martinez",
+"beneficiary_second_lastname": "Lopez",
+"country": "MX",
+"city": "Guadalajara",
+"state": "Jalisco"
+}
+}
+}
+}
+}
+},
+"responses": {
+"201": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__v2__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"description": "Invalid request data",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"401": {
+"description": "Unauthorized",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"403": {
+"description": "Forbidden",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"404": {
+"description": "Not Found",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"422": {
+"description": "Unprocessable Entity",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+},
+"500": {
+"description": "Internal Server Error",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+}
+}
+},
+"parameters": []
+}
+},
+"/api/v2/transactions/search": {
+"get": {
+"tags": [
+"Transactions"
+],
+"summary": "Search Transaction By Reference",
+"description": "Search for a transaction by reference (external_transaction_id)",
+"operationId": "search_transaction_by_reference_api_v2_transactions_search_get",
+"parameters": [
+{
+"name": "reference",
+"in": "query",
+"required": true,
+"schema": {
+"type": "string",
+"title": "Reference"
+}
+}
+],
+"responses": {
+"200": {
+"description": "Successful Response",
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/app__external__transaction__responses__v2__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+}
+},
+"post": {
+"tags": [
+"Transactions"
+],
+"summary": "Search Transactions",
+"operationId": "search_transactions_api_v2_transactions_search_post",
+"requestBody": {
+"required": true,
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/SearchTransactionRequest"
+}
+}
+}
+},
+"responses": {
+"200": {
+"description": "Successful response",
+"content": {
+"application/json": {
+"schema": {
+"title": "Transaction Response",
+"$ref": "#/components/schemas/app__external__transaction__responses__v2__transaction_response__TransactionResponse"
+}
+}
+}
+},
+"400": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Bad Request"
+},
+"401": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unauthorized"
+},
+"403": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Forbidden"
+},
+"404": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Not Found"
+},
+"422": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Unprocessable Entity"
+},
+"500": {
+"content": {
+"application/json": {
+"schema": {
+"$ref": "#/components/schemas/ApplicationError"
+}
+}
+},
+"description": "Internal Server Error"
+}
+},
+"parameters": []
+}
+}
+},
+"components": {
+"schemas": {
+"ApplicationError": {
+"properties": {
+"message": {
+"type": "string",
+"title": "Message"
+}
+},
+"type": "object",
+"required": [
+"message"
+],
+"title": "ApplicationError"
+},
+"AuthRefreshRequest": {
+"properties": {
+"refresh_token": {
+"type": "string",
+"title": "Refresh Token"
+}
+},
+"type": "object",
+"required": [
+"refresh_token"
+],
+"title": "AuthRefreshRequest",
+"description": "Request to refresh the id_token for a user"
+},
+"AuthRefreshResponse": {
+"properties": {
+"id_token": {
+"type": "string",
+"title": "Id Token"
+},
+"refresh_token": {
+"type": "string",
+"title": "Refresh Token"
+},
+"expires_in": {
+"type": "integer",
+"title": "Expires In"
+},
+"user_id": {
+"type": "string",
+"title": "User Id"
+}
+},
+"type": "object",
+"required": [
+"id_token",
+"refresh_token",
+"expires_in",
+"user_id"
+],
+"title": "AuthRefreshResponse",
+"description": "Response to refresh the id_token for a user"
+},
+"AuthResponse": {
+"properties": {
+"id_token": {
+"type": "string",
+"title": "Id Token"
+},
+"refresh_token": {
+"type": "string",
+"title": "Refresh Token"
+},
+"expires_in": {
+"type": "integer",
+"title": "Expires In"
+},
+"id": {
+"type": "string",
+"title": "Id"
+},
+"email": {
+"type": "string",
+"format": "email",
+"title": "Email"
+}
+},
+"type": "object",
+"required": [
+"id_token",
+"refresh_token",
+"expires_in",
+"id",
+"email"
+],
+"title": "AuthResponse"
+},
+"AuthSignInRequest": {
+"properties": {
+"email": {
+"type": "string",
+"title": "Email"
+},
+"password": {
+"type": "string",
+"title": "Password"
+}
+},
+"type": "object",
+"required": [
+"email",
+"password"
+],
+"title": "AuthSignInRequest"
+},
+"AuthSignUpRequest": {
+"properties": {
+"email": {
+"type": "string",
+"format": "email",
+"title": "Email"
+},
+"password": {
+"type": "string",
+"minLength": 8,
+"title": "Password"
+},
+"name": {
+"type": "string",
+"title": "Name"
+}
+},
+"type": "object",
+"required": [
+"email",
+"password",
+"name"
+],
+"title": "AuthSignUpRequest"
+},
+"CurrencyEnum": {
+"type": "string",
+"enum": [
+"MXN",
+"USD"
+],
+"title": "CurrencyEnum"
+},
+"OverseerMsgPayloadRequest": {
+"properties": {
+"order_id": {
+"type": "string",
+"format": "uuid",
+"title": "Order Id"
+},
+"payment_status": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/OverseerPaymentStatus"
+},
+{
+"type": "null"
+}
+]
+}
+},
+"type": "object",
+"required": [
+"order_id"
+],
+"title": "OverseerMsgPayloadRequest",
+"description": "Request to execute a redeem promise from overseer payload."
+},
+"OverseerPaymentStatus": {
+"type": "string",
+"enum": [
+"UNKNOWN",
+"SUCCESS",
+"FAILED",
+"IN_DISPUTE"
+],
+"title": "OverseerPaymentStatus",
+"description": "Enum for the payment status from overseer (sync when overseer changes)."
+},
+"OverseerSyncPayloadRequest": {
+"properties": {
+"order_id": {
+"type": "string",
+"title": "Order Id"
+},
+"conversation_id": {
+"type": "string",
+"title": "Conversation Id"
+}
+},
+"type": "object",
+"required": [
+"order_id",
+"conversation_id"
+],
+"title": "OverseerSyncPayloadRequest",
+"description": "Request to sync felix api with overseer."
+},
+"ProviderAccountIdentifierType": {
+"type": "string",
+"enum": [
+"bank_account",
+"digital_wallet",
+"card_number",
+"clabe"
+],
+"title": "ProviderAccountIdentifierType"
+},
+"ProviderAccountType": {
+"type": "string",
+"enum": [
+"C",
+"S"
+],
+"title": "ProviderAccountType",
+"description": "C - CHECKING\nS - SAVING"
+},
+"ProviderResponse": {
+"properties": {
+"id": {
+"type": "string",
+"title": "Id"
+},
+"name": {
+"type": "string",
+"title": "Name"
+},
+"email": {
+"type": "string",
+"format": "email",
+"title": "Email"
+},
+"callback_url": {
+"anyOf": [
+{
+"type": "string",
+"maxLength": 2083,
+"minLength": 1,
+"format": "uri"
+},
+{
+"type": "null"
+}
+],
+"title": "Callback Url"
+},
+"domains": {
+"anyOf": [
+{
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+{
+"type": "null"
+}
+],
+"title": "Domains"
+},
+"icon_location": {
+"anyOf": [
+{
+"type": "string",
+"maxLength": 2083,
+"minLength": 1,
+"format": "uri"
+},
+{
+"type": "null"
+}
+],
+"title": "Icon Location"
+},
+"headers": {
+"anyOf": [
+{
+"additionalProperties": {
+"type": "string"
+},
+"type": "object"
+},
+{
+"type": "null"
+}
+],
+"title": "Headers"
+},
+"country": {
+"anyOf": [
+{
+"type": "string",
+"pattern": "^\\w{2}$"
+},
+{
+"type": "null"
+}
+],
+"title": "Country"
+}
+},
+"type": "object",
+"required": [
+"id",
+"name",
+"email"
+],
+"title": "ProviderResponse"
+},
+"RegisterCallbackRequest": {
+"properties": {
+"url": {
+"type": "string",
+"maxLength": 2083,
+"minLength": 1,
+"format": "uri",
+"title": "Url"
+},
+"headers": {
+"anyOf": [
+{
+"additionalProperties": {
+"type": "string"
+},
+"type": "object"
+},
+{
+"type": "null"
+}
+],
+"title": "Headers"
+}
+},
+"type": "object",
+"required": [
+"url"
+],
+"title": "RegisterCallbackRequest"
+},
+"SearchTransactionFilters": {
+"properties": {
+"sender_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Sender Id"
+},
+"status": {
+"anyOf": [
+{
+"items": {
+"$ref": "#/components/schemas/TransactionStatusEnum"
+},
+"type": "array"
+},
+{
+"type": "null"
+}
+],
+"title": "Status"
+},
+"external_transaction_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "External Transaction Id"
+}
+},
+"type": "object",
+"title": "SearchTransactionFilters"
+},
+"SearchTransactionRequest": {
+"properties": {
+"filters": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/SearchTransactionFilters"
+},
+{
+"type": "null"
+}
+]
+},
+"limit": {
+"type": "integer",
+"maximum": 100,
+"minimum": 1,
+"title": "Limit",
+"default": 10
+},
+"offset": {
+"type": "integer",
+"minimum": 0,
+"title": "Offset",
+"default": 0
+},
+"order_by": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Order By",
+"default": "created_at"
+}
+},
+"type": "object",
+"title": "SearchTransactionRequest"
+},
+"Transaction": {
+"properties": {
+"id": {
+"type": "string",
+"title": "Id"
+},
+"amount": {
+"anyOf": [
+{
+"type": "number"
+},
+{
+"type": "string"
+}
+],
+"title": "Amount"
+},
+"currency": {
+"type": "string",
+"enum": [
+"COP",
+"GTQ",
+"HNL",
+"MXN",
+"USD"
+],
+"maxLength": 3,
+"minLength": 3,
+"title": "Currency"
+},
+"status": {
+"$ref": "#/components/schemas/TransactionStatusEnum",
+"default": "CREATED"
+},
+"sender_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Sender Id"
+},
+"beneficiary_name": {
+"type": "string",
+"title": "Beneficiary Name"
+},
+"beneficiary_middle_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Middle Name"
+},
+"beneficiary_lastname": {
+"type": "string",
+"title": "Beneficiary Lastname"
+},
+"beneficiary_second_lastname": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Second Lastname"
+},
+"city": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "City"
+},
+"state": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "State"
+},
+"external_transaction_id": {
+"type": "string",
+"title": "External Transaction Id"
+},
+"provider_id": {
+"type": "string",
+"title": "Provider Id"
+},
+"account_identifier_type": {
+"$ref": "#/components/schemas/ProviderAccountIdentifierType"
+},
+"bank_code": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Bank Code"
+},
+"account_identifier_number": {
+"type": "string",
+"title": "Account Identifier Number"
+},
+"account_type": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/ProviderAccountType"
+},
+{
+"type": "null"
+}
+]
+},
+"beneficiary_identifier": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier"
+},
+"beneficiary_identifier_type": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier Type"
+},
+"created_at": {
+"type": "string",
+"format": "date-time",
+"title": "Created At"
+},
+"updated_at": {
+"anyOf": [
+{
+"type": "string",
+"format": "date-time"
+},
+{
+"type": "null"
+}
+],
+"title": "Updated At"
+},
+"metafields": {
+"anyOf": [
+{
+"additionalProperties": true,
+"type": "object"
+},
+{
+"type": "null"
+}
+],
+"title": "Metafields"
+},
+"conversation_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Conversation Id"
+},
+"order_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Order Id"
+},
+"country": {
+"type": "string",
+"pattern": "^\\w{2}$",
+"title": "Country"
+},
+"catalog_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Catalog Name"
+},
+"beneficiary_phone_number": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Phone Number"
+}
+},
+"type": "object",
+"required": [
+"id",
+"currency",
+"beneficiary_name",
+"beneficiary_lastname",
+"external_transaction_id",
+"provider_id",
+"account_identifier_type",
+"account_identifier_number",
+"country"
+],
+"title": "Transaction",
+"description": "Model representing a Transaction."
+},
+"TransactionStatusEnum": {
+"type": "string",
+"enum": [
+"CREATED",
+"STARTED",
+"CONFIRMED",
+"IN_PROGRESS",
+"COMPLETED",
+"FAILED",
+"CANCELLED",
+"EXPIRED",
+"REFUNDED"
+],
+"title": "TransactionStatusEnum"
+},
+"UpdateProviderRequest": {
+"properties": {
+"name": {
+"type": "string",
+"title": "Name"
+},
+"email": {
+"type": "string",
+"format": "email",
+"title": "Email"
+},
+"domains": {
+"anyOf": [
+{
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+{
+"type": "null"
+}
+],
+"title": "Domains"
+},
+"icon_location": {
+"anyOf": [
+{
+"type": "string",
+"maxLength": 2083,
+"minLength": 1,
+"format": "uri"
+},
+{
+"type": "null"
+}
+],
+"title": "Icon Location"
+},
+"country": {
+"anyOf": [
+{
+"type": "string",
+"pattern": "^\\w{2}$"
+},
+{
+"type": "null"
+}
+],
+"title": "Country"
+}
+},
+"type": "object",
+"required": [
+"name",
+"email"
+],
+"title": "UpdateProviderRequest"
+},
+"app__external__transaction__requests__create_transaction_request__CreateTransactionRequest": {
+"properties": {
+"currency": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/CurrencyEnum"
+},
+{
+"type": "null"
+}
+],
+"description": "The currency code for the transaction (e.g., MXN, USD)",
+"default": "MXN"
+},
+"amount": {
+"anyOf": [
+{
+"type": "number",
+"exclusiveMinimum": 0
+},
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Amount",
+"description": "The amount to be transferred. Must be greater than 0."
+},
+"name": {
+"type": "string",
+"title": "Name",
+"description": "First name of the beneficiary"
+},
+"middle_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Middle Name",
+"description": "Middle name of the beneficiary"
+},
+"lastname": {
+"type": "string",
+"title": "Lastname",
+"description": "Last name of the beneficiary"
+},
+"second_lastname": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Second Lastname",
+"description": "Second last name of the beneficiary"
+},
+"clabe": {
+"type": "string",
+"title": "Clabe",
+"description": "CLABE number (18 digits) for the beneficiary's bank account"
+},
+"city": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "City",
+"description": "City of residence of the beneficiary"
+},
+"state": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "State",
+"description": "State/Province of residence of the beneficiary"
+}
+},
+"type": "object",
+"required": [
+"name",
+"lastname",
+"clabe"
+],
+"title": "V1 Create Transaction Request",
+"description": "V1 Create Transaction Request (Deprecated)\n\nThis model represents the request body for creating a new transaction using the V1 API.\nThis version is deprecated, please use V2 instead.",
+"examples": [
+{
+"amount": 1500.75,
+"city": "Mexico City",
+"clabe": 32180000118359720,
+"currency": "MXN",
+"lastname": "Gonzalez",
+"middle_name": "Carlos",
+"name": "Juan",
+"second_lastname": "Rodriguez",
+"state": "CDMX"
+}
+]
+},
+"app__external__transaction__requests__v2__create_transaction_request__CreateTransactionRequest": {
+"properties": {
+"amount": {
+"anyOf": [
+{
+"type": "number"
+},
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Amount",
+"description": "The amount to be transferred. Must be greater than 0 if provided."
+},
+"currency": {
+"type": "string",
+"enum": [
+"COP",
+"GTQ",
+"HNL",
+"MXN",
+"USD"
+],
+"maxLength": 3,
+"minLength": 3,
+"title": "Currency",
+"description": "The currency code for the transaction (e.g., MXN, USD)"
+},
+"beneficiary_name": {
+"type": "string",
+"title": "Beneficiary Name",
+"description": "First name of the beneficiary"
+},
+"beneficiary_middle_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Middle Name",
+"description": "Middle name of the beneficiary"
+},
+"beneficiary_lastname": {
+"type": "string",
+"title": "Beneficiary Lastname",
+"description": "Last name of the beneficiary"
+},
+"beneficiary_second_lastname": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Second Lastname",
+"description": "Second last name of the beneficiary"
+},
+"country": {
+"type": "string",
+"pattern": "^\\w{2}$",
+"title": "Country",
+"description": "Two-letter country code (ISO 3166-1 alpha-2)"
+},
+"city": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "City",
+"description": "City of residence of the beneficiary"
+},
+"state": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "State",
+"description": "State/Province of residence of the beneficiary"
+},
+"external_transaction_id": {
+"type": "string",
+"title": "External Transaction Id",
+"description": "Unique identifier for the transaction provided by the client"
+},
+"account_identifier_type": {
+"$ref": "#/components/schemas/ProviderAccountIdentifierType",
+"description": "Type of account identifier (e.g., CLABE, bank_account)"
+},
+"bank_code": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Bank Code",
+"description": "Bank code for bank accounts or digital wallets"
+},
+"account_identifier_number": {
+"type": "string",
+"title": "Account Identifier Number",
+"description": "Account number or identifier (e.g., CLABE number)"
+},
+"account_type": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/ProviderAccountType"
+},
+{
+"type": "null"
+}
+],
+"description": "Type of bank account (C for Checking, S for Savings)"
+},
+"beneficiary_identifier": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier",
+"description": "Additional identifier for the beneficiary (e.g., RFC)"
+},
+"beneficiary_identifier_type": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier Type",
+"description": "Type of beneficiary identifier"
+},
+"beneficiary_phone_number": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Phone Number",
+"description": "Phone number of the beneficiary"
+}
+},
+"type": "object",
+"required": [
+"currency",
+"beneficiary_name",
+"beneficiary_lastname",
+"country",
+"external_transaction_id",
+"account_identifier_type",
+"account_identifier_number"
+],
+"title": "Create Transaction Request",
+"description": "Request model for creating a new transaction in the V2 API.\n\nThis class defines the structure and validation rules for transaction creation requests.\nIt includes fields for transaction details, beneficiary information, location data,\nand provider-specific information. The model also includes custom validators to ensure\ndata consistency and completeness.\n\nAttributes:\n    amount: The amount to be transferred, must be greater than 0.\n    currency: The currency code for the transaction (e.g., MXN, USD).\n    beneficiary_name: First name of the beneficiary.\n    beneficiary_middle_name: Middle name of the beneficiary (optional).\n    beneficiary_lastname: Last name of the beneficiary.\n    beneficiary_second_lastname: Second last name of the beneficiary (optional).\n    country: Two-letter country code (ISO 3166-1 alpha-2).\n    city: City of residence of the beneficiary (optional).\n    state: State/Province of residence of the beneficiary (optional).\n    external_transaction_id: Unique identifier for the transaction provided by the client.\n    account_identifier_type: Type of account identifier (e.g., CLABE, bank_account).\n    bank_code: Bank code for bank accounts or digital wallets (optional).\n    account_identifier_number: Account number or identifier (e.g., CLABE number).\n    account_type: Type of bank account (C for Checking, S for Savings) (optional).\n    beneficiary_identifier: Additional identifier for the beneficiary (e.g., RFC) (optional).\n    beneficiary_identifier_type: Type of beneficiary identifier (optional).",
+"examples": [
+{
+"account_identifier_number": 32180000118359720,
+"account_identifier_type": "CLABE",
+"account_type": "C",
+"amount": 2500.5,
+"bank_code": "032",
+"beneficiary_identifier": "RFC123456ABC",
+"beneficiary_identifier_type": "RFC",
+"beneficiary_lastname": "Martinez",
+"beneficiary_middle_name": "Elena",
+"beneficiary_name": "Maria",
+"beneficiary_second_lastname": "Lopez",
+"city": "Guadalajara",
+"country": "MX",
+"currency": "MXN",
+"external_transaction_id": "ext_tx_123456789",
+"state": "Jalisco"
+}
+]
+},
+"app__external__transaction__responses__transaction_response__TransactionResponse": {
+"properties": {
+"id": {
+"type": "string",
+"title": "Id"
+},
+"provider_id": {
+"type": "string",
+"title": "Provider Id"
+},
+"sender_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Sender Id"
+},
+"name": {
+"type": "string",
+"title": "Name"
+},
+"middle_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Middle Name"
+},
+"lastname": {
+"type": "string",
+"title": "Lastname"
+},
+"second_lastname": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Second Lastname"
+},
+"city": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "City"
+},
+"state": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "State"
+},
+"clabe": {
+"type": "string",
+"title": "Clabe"
+},
+"amount": {
+"type": "number",
+"title": "Amount"
+},
+"currency": {
+"type": "string",
+"enum": [
+"COP",
+"GTQ",
+"HNL",
+"MXN",
+"USD"
+],
+"maxLength": 3,
+"minLength": 3,
+"title": "Currency",
+"default": "MXN"
+},
+"status": {
+"$ref": "#/components/schemas/TransactionStatusEnum"
+},
+"created_at": {
+"type": "string",
+"format": "date-time",
+"title": "Created At"
+},
+"updated_at": {
+"anyOf": [
+{
+"type": "string",
+"format": "date-time"
+},
+{
+"type": "null"
+}
+],
+"title": "Updated At"
+},
+"metafields": {
+"anyOf": [
+{
+"additionalProperties": true,
+"type": "object"
+},
+{
+"type": "null"
+}
+],
+"title": "Metafields"
+},
+"url": {
+"type": "string",
+"minLength": 1,
+"format": "uri",
+"title": "Url"
+},
+"catalog_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Catalog Name"
+}
+},
+"type": "object",
+"required": [
+"id",
+"provider_id",
+"name",
+"lastname",
+"clabe",
+"amount",
+"status",
+"created_at",
+"url"
+],
+"title": "TransactionResponse"
+},
+"app__external__transaction__responses__v2__transaction_response__TransactionResponse": {
+"properties": {
+"id": {
+"type": "string",
+"title": "Id"
+},
+"external_transaction_id": {
+"type": "string",
+"title": "External Transaction Id"
+},
+"amount": {
+"type": "number",
+"title": "Amount"
+},
+"currency": {
+"type": "string",
+"enum": [
+"COP",
+"GTQ",
+"HNL",
+"MXN",
+"USD"
+],
+"maxLength": 3,
+"minLength": 3,
+"title": "Currency"
+},
+"bank_code": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Bank Code"
+},
+"account_identifier_number": {
+"type": "string",
+"title": "Account Identifier Number"
+},
+"account_identifier_type": {
+"$ref": "#/components/schemas/ProviderAccountIdentifierType"
+},
+"account_type": {
+"anyOf": [
+{
+"$ref": "#/components/schemas/ProviderAccountType"
+},
+{
+"type": "null"
+}
+]
+},
+"provider_id": {
+"type": "string",
+"title": "Provider Id"
+},
+"sender_id": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Sender Id"
+},
+"beneficiary_identifier": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier"
+},
+"beneficiary_identifier_type": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Identifier Type"
+},
+"beneficiary_name": {
+"type": "string",
+"title": "Beneficiary Name"
+},
+"beneficiary_middle_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Middle Name"
+},
+"beneficiary_lastname": {
+"type": "string",
+"title": "Beneficiary Lastname"
+},
+"beneficiary_second_lastname": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Second Lastname"
+},
+"country": {
+"type": "string",
+"pattern": "^\\w{2}$",
+"title": "Country"
+},
+"city": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "City"
+},
+"state": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "State"
+},
+"status": {
+"$ref": "#/components/schemas/TransactionStatusEnum"
+},
+"created_at": {
+"type": "string",
+"format": "date-time",
+"title": "Created At"
+},
+"updated_at": {
+"anyOf": [
+{
+"type": "string",
+"format": "date-time"
+},
+{
+"type": "null"
+}
+],
+"title": "Updated At"
+},
+"metafields": {
+"anyOf": [
+{
+"additionalProperties": true,
+"type": "object"
+},
+{
+"type": "null"
+}
+],
+"title": "Metafields"
+},
+"url": {
+"type": "string",
+"minLength": 1,
+"format": "uri",
+"title": "Url"
+},
+"catalog_name": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Catalog Name"
+},
+"beneficiary_phone_number": {
+"anyOf": [
+{
+"type": "string"
+},
+{
+"type": "null"
+}
+],
+"title": "Beneficiary Phone Number"
+}
+},
+"type": "object",
+"required": [
+"id",
+"external_transaction_id",
+"amount",
+"currency",
+"account_identifier_number",
+"account_identifier_type",
+"provider_id",
+"beneficiary_name",
+"beneficiary_lastname",
+"country",
+"status",
+"created_at",
+"url"
+],
+"title": "TransactionResponse"
+}
+}
+}
+}

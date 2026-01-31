@@ -1,0 +1,61 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://staging-db:5432/fintech_staging}
+    username: ${DATABASE_USERNAME:fintech_staging}
+    password: ${DATABASE_PASSWORD}
+    
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        generate_statistics: false
+        
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+
+logging:
+  level:
+    com.starenterprisesolutions.fintechplatform: INFO
+    org.springframework.security: WARN
+    org.springframework.web: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%logger{36}] - %msg%n"
+  file:
+    name: /var/log/fintech-platform.log
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+
+# External Services - Staging
+tatum:
+  api-key: ${TATUM_API_KEY}
+  base-url: ${TATUM_BASE_URL:https://api-eu1.tatum.io}
+  testnet: true
+
+alpaca:
+  api-key: ${ALPACA_API_KEY}
+  api-secret: ${ALPACA_API_SECRET}
+  base-url: ${ALPACA_BASE_URL:https://paper-api.alpaca.markets}
+  paper: true
+
+felix-pago:
+  api-key: ${FELIX_PAGO_API_KEY}
+  base-url: ${FELIX_PAGO_BASE_URL:https://api-sandbox.felixpago.com}
+  webhook-secret: ${FELIX_PAGO_WEBHOOK_SECRET}

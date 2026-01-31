@@ -1,0 +1,111 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/fintech}
+    username: ${DATABASE_USERNAME:myuser}
+    password: ${DATABASE_PASSWORD:secret}
+    
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        generate_statistics: true
+        jdbc:
+          lob:
+            non_contextual_creation: true
+        
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/fintech}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/fintech/protocol/openid-connect/certs}
+
+# Keycloak Admin Configuration
+keycloak:
+  server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8080}
+  realm: ${KEYCLOAK_REALM:fintech}
+  admin:
+    username: ${KEYCLOAK_ADMIN_USERNAME:admin}
+    password: ${KEYCLOAK_ADMIN_PASSWORD:admin}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
+  
+  # Spring AI Configuration for Development
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:dev-openai-key-placeholder}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-5-mini-2025-08-07}
+          temperature: 0.7
+          max-tokens: 2000
+          timeout: 30s
+      embedding:
+        enabled: false  # Disable embeddings in dev unless needed
+  
+  # Cache configuration for AI Advisor
+  cache:
+    type: simple
+    cache-names: 
+      - marketData
+      - marketBars
+      - marketQuotes
+      - quickQuote
+      - marketSnapshot
+      - marketStatus
+      - technicalIndicators
+      - mlPredictions
+      - aiInsights
+      - userInsights
+      - portfolioAnalysis
+
+logging:
+  level:
+    com.starenterprisesolutions.fintechplatform: DEBUG
+    com.starenterprisesolutions.fintechplatform.advisor: TRACE
+    org.springframework.security: DEBUG
+    org.springframework.web: DEBUG
+    org.springframework.ai: DEBUG
+    org.springframework.cache: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level [%logger{36}] - %msg%n"
+
+# External Services - Development
+tatum:
+  api-key: dev-tatum-api-key
+  base-url: https://api-eu1.tatum.io
+  testnet: true
+
+alpaca:
+  api-key: dev-alpaca-api-key
+  api-secret: dev-alpaca-secret
+  base-url: https://paper-api.alpaca.markets
+  paper: true
+
+felix-pago:
+  api-key: dev-felix-api-key
+  base-url: https://api-sandbox.felixpago.com
+  webhook-secret: dev-felix-webhook-secret
+
+# AI Advisor Development Configuration
+advisor:
+  ml:
+    enabled: true
+    confidence-threshold: 0.3  # Lower threshold for dev testing
+    cache-predictions: true
+  alerts:
+    scheduler-enabled: true
+    check-interval: 60000  # 1 minute for faster dev testing
+    max-alerts-per-user: 10  # Lower limit for dev
+  analysis:
+    parallel-processing: true
+    comprehensive-analysis-timeout: 30s
+    fallback-on-error: true

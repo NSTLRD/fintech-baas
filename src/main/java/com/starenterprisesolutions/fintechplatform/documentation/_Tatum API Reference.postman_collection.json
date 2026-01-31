@@ -1,0 +1,115 @@
+{
+  "info": {
+    "name": "Tatum Wallet + Webhook Minimal",
+    "_postman_id": "tatum-wallet-webhook-minimal",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Colección mínima para wallet stablecoin (USDC/USDT), transferencias y webhooks de Tatum"
+  },
+  "item": [
+    {
+      "name": "Create HD Wallet (Ethereum / ERC-20)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{TATUM_API_KEY}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": {
+          "raw": "https://api.tatum.io/v3/ethereum/wallet",
+          "protocol": "https",
+          "host": ["api","tatum","io"],
+          "path": ["v3","ethereum","wallet"]
+        }
+      }
+    },
+    {
+      "name": "Get Wallet Portfolio (Balances / Tokens / Stablecoins)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "x-api-key", "value": "{{TATUM_API_KEY}}", "type": "text" },
+          { "key": "accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "https://api.tatum.io/v4/data/wallet/portfolio?chain=ethereum-mainnet&addresses={{WALLET_ADDRESS}}&tokenTypes=fungible,native",
+          "protocol": "https",
+          "host": ["api","tatum","io"],
+          "path": ["v4","data","wallet","portfolio"],
+          "query": [
+            { "key": "chain", "value": "ethereum-mainnet" },
+            { "key": "addresses", "value": "{{WALLET_ADDRESS}}" },
+            { "key": "tokenTypes", "value": "fungible,native" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Wallet Transaction History",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "x-api-key", "value": "{{TATUM_API_KEY}}", "type": "text" },
+          { "key": "accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "https://api.tatum.io/v4/data/transactions/history?chain=ethereum-mainnet&addresses={{WALLET_ADDRESS}}&sort=DESC",
+          "protocol": "https",
+          "host": ["api","tatum","io"],
+          "path": ["v4","data","transactions","history"],
+          "query": [
+            { "key": "chain", "value": "ethereum-mainnet" },
+            { "key": "addresses", "value": "{{WALLET_ADDRESS}}" },
+            { "key": "sort", "value": "DESC" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Send ERC-20 Token (e.g. USDC) Transfer",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{TATUM_API_KEY}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currency\": \"USDC\",\n  \"to\": \"{{TO_ADDRESS}}\",\n  \"amount\": \"{{AMOUNT}}\",\n  \"fromPrivateKey\": \"{{FROM_PRIVATE_KEY}}\"\n}"
+        },
+        "url": {
+          "raw": "https://api.tatum.io/v3/ethereum/transaction",
+          "protocol": "https",
+          "host": ["api","tatum","io"],
+          "path": ["v3","ethereum","transaction"]
+        }
+      }
+    },
+    {
+      "name": "Subscribe to Webhook for Address Transactions (incoming/outgoing)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{TATUM_API_KEY}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"ADDRESS_TRANSACTION\",\n  \"attr\": {\n    \"address\": \"{{WALLET_ADDRESS}}\",\n    \"chain\": \"ETH\",\n    \"url\": \"{{YOUR_WEBHOOK_URL}}\"\n  }\n}"
+        },
+        "url": {
+          "raw": "https://api.tatum.io/v4/subscription?type=mainnet",
+          "protocol": "https",
+          "host": ["api","tatum","io"],
+          "path": ["v4","subscription"],
+          "query": [
+            { "key": "type", "value": "mainnet" }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: 'postgres:15-alpine'
+    container_name: fintech-postgres
+    environment:
+      - 'POSTGRES_DB=fintech'
+      - 'POSTGRES_PASSWORD=secret'
+      - 'POSTGRES_USER=myuser'
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myuser -d fintech"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0
+    container_name: fintech-keycloak
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://postgres:5432/fintech
+      - KC_DB_USERNAME=myuser
+      - KC_DB_PASSWORD=secret
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/fintech-realm.json:/opt/keycloak/data/import/fintech-realm.json
+    command: 
+      - start-dev
+      - --import-realm
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/realms/master"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  fintech-app:
+    build: .
+    container_name: fintech-platform
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
+      # Database
+      - DATABASE_URL=${DATABASE_URL}
+      - DATABASE_USERNAME=${DATABASE_USERNAME}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD}
+      # Keycloak
+      - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI}
+      - KEYCLOAK_JWK_SET_URI=${KEYCLOAK_JWK_SET_URI}
+      - KEYCLOAK_SERVER_URL=${KEYCLOAK_SERVER_URL}
+      - KEYCLOAK_REALM=${KEYCLOAK_REALM}
+      - KEYCLOAK_ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD}
+      - KEYCLOAK_ADMIN_CLIENT_ID=${KEYCLOAK_ADMIN_CLIENT_ID}
+      # Tatum API
+      - TATUM_API_KEY=${TATUM_API_KEY}
+      - TATUM_BASE_URL=${TATUM_BASE_URL}
+      - TATUM_TESTNET=${TATUM_TESTNET}
+      # Alpaca API
+      - ALPACA_API_KEY=${ALPACA_API_KEY}
+      - ALPACA_API_SECRET=${ALPACA_API_SECRET}
+      - ALPACA_BASE_URL=${ALPACA_BASE_URL}
+      - ALPACA_PAPER=${ALPACA_PAPER}
+      # Felix Pago API
+      - FELIX_PAGO_API_KEY=${FELIX_PAGO_API_KEY}
+      - FELIX_PAGO_BASE_URL=${FELIX_PAGO_BASE_URL}
+      - FELIX_PAGO_WEBHOOK_SECRET=${FELIX_PAGO_WEBHOOK_SECRET}
+    ports:
+      - "8081:8080"
+    depends_on:
+      - postgres
+      - keycloak
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
